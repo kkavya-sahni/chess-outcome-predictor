@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Quantifying Chess Openings</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+      tailwind.config = {
+        theme: {
+          extend: {
+            fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+          },
+        },
+      };
+    </script>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <style>
+      body {
+        font-family: "Inter", system-ui, -apple-system, Segoe UI, Roboto,
+          sans-serif;
+      }
+      .gauge-arc {
+        transition: stroke-dashoffset 0.5s ease;
+      }
+      .chip {
+        @apply inline-flex items-center gap-2 px-3 py-1 rounded-full border bg-white shadow-sm text-sm;
+      }
+      .card {
+        @apply bg-white border rounded-2xl shadow-sm;
+      }
+      .h-section {
+        @apply flex items-center gap-2 mb-3;
+      }
+    </style>
+  </head>
+  <body
+    class="min-h-screen bg-gradient-to-b from-slate-50 to-white text-slate-900"
+  >
+    <header class="max-w-6xl mx-auto px-6 pt-8">
+      <div class="flex items-center gap-3">
+        <i data-lucide="swords" class="w-8 h-8"></i>
+        <div>
+          <h1 class="text-2xl md:text-3xl font-bold tracking-tight">
+            Quantifying Chess Openings
+          </h1>
+          <p class="text-slate-600">
+            Predict White’s win probability from ratings, time control, and
+            opening.
+          </p>
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-6xl mx-auto px-6 py-6 grid gap-6">
+      <div class="grid md:grid-cols-2 gap-6">
+        <section class="card p-5 space-y-5">
+          <div class="h-section">
+            <i data-lucide="bar-chart-3" class="w-5 h-5"></i>
+            <h2 class="text-lg font-semibold">Ratings</h2>
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-sm mb-2">
+              <span>White rating</span>
+              <span id="white_val" class="font-semibold">1600</span>
+            </div>
+            <input
+              id="white_slider"
+              type="range"
+              min="600"
+              max="2800"
+              step="50"
+              value="1600"
+              class="w-full accent-slate-900"
+              oninput="white_val.textContent=this.value; updateDerived();"
+            />
+          </div>
+
+          <div>
+            <div class="flex items-center justify-between text-sm mb-2">
+              <span>Black rating</span>
+              <span id="black_val" class="font-semibold">1600</span>
+            </div>
+            <input
+              id="black_slider"
+              type="range"
+              min="600"
+              max="2800"
+              step="50"
+              value="1600"
+              class="w-full accent-slate-900"
+              oninput="black_val.textContent=this.value; updateDerived();"
+            />
+          </div>
+
+          <div class="grid grid-cols-3 gap-4 text-sm">
+            <div class="chip">
+              <i data-lucide="plus-minus" class="w-4 h-4 text-slate-500"></i>
+              <div>
+                <div class="text-slate-500 leading-none mb-1">Rating diff</div>
+                <div id="diff_box" class="text-base font-semibold">+0</div>
+              </div>
+            </div>
+            <div class="chip">
+              <i data-lucide="gauge" class="w-4 h-4 text-slate-500"></i>
+              <div>
+                <div class="text-slate-500 leading-none mb-1">Average</div>
+                <div id="avg_box" class="text-base font-semibold">1600</div>
+              </div>
+            </div>
+            <div class="chip">
+              <i data-lucide="line-chart" class="w-4 h-4 text-slate-500"></i>
+              <div>
+                <div class="text-slate-500 leading-none mb-1">Elo expect.</div>
+                <div id="elo_box" class="text-base font-semibold">0.50</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Game setup -->
+        <section class="card p-5 space-y-5">
+          <div class="h-section">
+            <i data-lucide="dice-5" class="w-5 h-5"></i>
+            <h2 class="text-lg font-semibold">Game Setup</h2>
+          </div>
+
+          <div class="grid md:grid-cols-2 gap-4">
+            <div>
+              <div class="text-sm mb-2">Time control</div>
+              <select id="time_select" class="w-full border rounded-xl p-2">
+                {% for t in meta.time_categories %}
+                <option value="{{ t }}">{{ t }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <div>
+              <div class="text-sm mb-2">Opening family (ECO)</div>
+              <select id="family_select" class="w-full border rounded-xl p-2">
+                {% for f in meta.opening_families %}
+                <option value="{{ f }}">{{ f }}</option>
+                {% endfor %}
+              </select>
+            </div>
+          </div>
+
+          <div>
+            <div class="text-sm mb-2">Opening (Top-30 + Other)</div>
+            <select id="opening_select" class="w-full border rounded-xl p-2">
+              {% for o in meta.openings_small %}
+              <option value="{{ o }}">{{ o }}</option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="flex flex-wrap gap-2 pt-1">
+            <span class="chip"
+              ><i data-lucide="clock" class="w-4 h-4"></i
+              ><span id="chip_time">Blitz</span></span
+            >
+            <span class="chip"
+              ><i data-lucide="shapes" class="w-4 h-4"></i
+              ><span id="chip_family">C</span></span
+            >
+            <span class="chip"
+              ><i data-lucide="book-open-text" class="w-4 h-4"></i
+              ><span id="chip_opening">Queen's Gambit</span></span
+            >
+          </div>
+        </section>
+      </div>
+
+      <section
+        class="card p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-6"
+      >
+        <div class="flex items-center gap-4">
+          <svg viewBox="0 0 120 120" width="90" height="90" class="-rotate-90">
+            <defs>
+              <linearGradient id="grad" x1="0%" y1="0%" x2="100%" y2="0%">
+                <stop offset="0%" stop-color="#06b6d4" />
+                <stop offset="100%" stop-color="#0ea5e9" />
+              </linearGradient>
+            </defs>
+            <circle
+              cx="60"
+              cy="60"
+              r="50"
+              stroke="#e5e7eb"
+              stroke-width="14"
+              fill="none"
+            />
+            <circle
+              id="gauge"
+              cx="60"
+              cy="60"
+              r="50"
+              stroke="url(#grad)"
+              stroke-width="14"
+              fill="none"
+              stroke-linecap="round"
+              class="gauge-arc"
+              stroke-dasharray="314.159"
+              stroke-dashoffset="314.159"
+            />
+          </svg>
+          <div>
+            <div class="text-slate-500 text-sm">Estimated Probability</div>
+            <div id="prob_text" class="text-4xl font-bold">--%</div>
+            <div id="pred_text" class="text-slate-600 mt-1">—</div>
+          </div>
+        </div>
+
+        <button
+          id="predict_btn"
+          class="rounded-2xl px-6 py-3 text-base bg-slate-900 text-white hover:bg-slate-800 transition"
+        >
+          Predict
+        </button>
+      </section>
+    </main>
+
+    <script>
+      lucide.createIcons();
+
+      function eloExpected(diff) {
+        return 1 / (1 + Math.pow(10, -diff / 400));
+      }
+
+      function updateDerived() {
+        const w = +document.getElementById("white_slider").value;
+        const b = +document.getElementById("black_slider").value;
+        const diff = w - b,
+          avg = (w + b) / 2,
+          elo = eloExpected(diff);
+        document.getElementById("diff_box").textContent =
+          (diff > 0 ? "+" : "") + diff;
+        document.getElementById("avg_box").textContent = Math.round(avg);
+        document.getElementById("elo_box").textContent = elo.toFixed(2);
+      }
+      updateDerived();
+
+      function updateChips() {
+        document.getElementById("chip_time").textContent =
+          document.getElementById("time_select").value;
+        document.getElementById("chip_family").textContent =
+          document.getElementById("family_select").value;
+        document.getElementById("chip_opening").textContent =
+          document.getElementById("opening_select").value;
+      }
+      updateChips();
+      ["time_select", "family_select", "opening_select"].forEach((id) => {
+        document.getElementById(id).addEventListener("change", updateChips);
+      });
+
+      function setGauge(p) {
+        const C = 2 * Math.PI * 50;
+        const offset = C * (1 - p);
+        const arc = document.getElementById("gauge");
+        arc.style.strokeDashoffset = offset.toString();
+        document.getElementById("prob_text").textContent =
+          (p * 100).toFixed(1) + "%";
+        document.getElementById("pred_text").textContent =
+          p >= 0.5 ? "White wins" : "Black wins";
+      }
+
+      document
+        .getElementById("predict_btn")
+        .addEventListener("click", async () => {
+          const payload = {
+            white_rating: +document.getElementById("white_slider").value,
+            black_rating: +document.getElementById("black_slider").value,
+            time_category: document.getElementById("time_select").value,
+            opening_family: document.getElementById("family_select").value,
+            opening_name_small: document.getElementById("opening_select").value,
+          };
+          const res = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const js = await res.json();
+          setGauge(js.probability);
+        });
+    </script>
+  </body>
+</html>
